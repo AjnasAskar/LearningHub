@@ -1,9 +1,11 @@
 require("dotenv").config();
 
 import express, { json } from "express";
+import cors from "cors";
 const app = express();
 
 app.use(json());
+app.use(cors());
 
 // GET Request
 app.get("/api/search", (req, res) => {
