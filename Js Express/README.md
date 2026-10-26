@@ -172,6 +172,15 @@ npm install mongoose joi jsonwebtoken bcryptjs
 npm install swagger-ui-express swagger-jsdoc
 ```
 
+## Validation
+
+Install Zod:
+
+```bash
+npm install zod
+```
+
+
 ## Production Best Practices
 
 - Use environment variables for secrets.

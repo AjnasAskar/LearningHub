@@ -26,6 +26,21 @@ app.get("/api/users", (req, res) => {
   });
 });
 
+// READ ONE
+app.get("/api/users/:id", (req, res) => {
+  const user = users.find(
+    u => u.id === Number(req.params.id)
+  );
+
+  if (!user) {
+    return res.status(404).json({
+      message: "User not found"
+    });
+  }
+
+  res.json(user);
+});
+
 const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
