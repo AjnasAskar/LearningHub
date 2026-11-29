@@ -378,3 +378,200 @@ Widget build(BuildContext context) {
 - **Scope Awareness**: Lookups search **upward** from the current context; an ancestor cannot be resolved using a context created above it.
 - **Async Gap Safety**: Avoid using `BuildContext` across async gaps (`await`) without checking `if (context.mounted)` to prevent calling unmounted elements.
 
+---
+
+## 8. Flutter Layout: Constraints, Sizes, and Positions
+
+The central rule of Flutter's layout algorithm is:
+
+> **Constraints go down. Sizes go up. Parents position children. Painting happens afterward.**
+
+```text
+       Parent Widget
+             │  (1. Passes constraints down: min/max width & height)
+             ▼
+        Child Widget
+             │  (2. Determines its own size within constraints and returns it up)
+             ▲
+       Parent Widget
+             │  (3. Sets the child's position: (x, y) offset)
+             ▼
+        Child Widget
+             │  (4. Paints child at assigned position)
+             ▼
+           Screen
+```
+
+### Understanding `BoxConstraints`
+
+A `RenderBox` receives constraints defined by four boundaries:
+- `minWidth` and `maxWidth`
+- `minHeight` and `maxHeight`
+
+Constraints can be:
+- **Tight**: `minWidth == maxWidth` and `minHeight == maxHeight` (child forced to an exact size).
+- **Loose**: `minWidth == 0` and `minHeight == 0` (child can choose any size up to `maxWidth`/`maxHeight`).
+- **Unbounded**: `maxWidth` or `maxHeight` is `double.infinity`.
+
+#### Example 1: `Container` inside `Center`
+```dart
+Center(
+  child: Container(
+    width: 200,
+    height: 100,
+    color: Colors.blue,
+  ),
+)
+```
+- The screen passes **tight constraints** (screen width × screen height) to `Center`.
+- `Center` **loosens** the constraints (`minWidth: 0, minHeight: 0`, max set to screen dimensions).
+- `Container` chooses its preferred size of $200 \times 100$.
+- `Center` takes the full screen and positions the child at the center offset.
+
+#### Example 2: `Expanded` inside Flex Layouts
+```dart
+Column(
+  children: [
+    const Text('Header'),
+    Expanded(
+      child: Container(color: Colors.amber),
+    ),
+  ],
+)
+```
+`Expanded` tells `Column` (a `RenderFlex`) to measure all fixed children first, and then allocate the remaining main-axis space to the expanded child using tight constraints.
+
+#### Unbounded Height Errors: "Vertical viewport was given unbounded height"
+```dart
+// ❌ FAILS:
+SingleChildScrollView(
+  child: Column(
+    children: [
+      ListView( // Viewport inside viewport with unbounded height
+        shrinkWrap: true, // Expensive workaround
+        children: [...],
+      ),
+    ],
+  ),
+)
+```
+- **Why it happens**: A vertical scrollable (`SingleChildScrollView`, `ListView`) gives its children **unbounded height** (`maxHeight: double.infinity`) so content can scroll infinitely.
+- A nested viewport (`ListView` or `Expanded`) placed inside an unbounded parent tries to expand to fit the infinite space, causing Flutter to throw an exception.
+- **Solution**: Provide finite constraints using `SizedBox(height: ...)` or use a single unified `CustomScrollView` with `Slivers`.
+
+---
+
+## 9. Flutter Rendering Pipeline
+
+Flutter converts declarative widgets into physical display pixels through 6 distinct phases:
+
+```text
+[ 1. Build ] ──▶ [ 2. Layout ] ──▶ [ 3. Paint ] ──▶ [ 4. Compositing ] ──▶ [ 5. Rasterization ] ──▶ [ 6. GPU ]
+   (Dart)           (Dart)            (Dart)             (Dart/Engine)            (Engine / C++)        (Hardware)
+```
+
+| Phase | Thread / Layer | Responsibilities |
+| :--- | :--- | :--- |
+| **1. Build** | UI Thread (Dart) | Executes widget `build()` methods; inflates and reconciles `Element` tree nodes. |
+| **2. Layout** | UI Thread (Dart) | Traverses the `RenderObject` tree; passes constraints down and sizes up; computes offsets. |
+| **3. Paint** | UI Thread (Dart) | `RenderObject`s generate visual display commands (e.g., `drawRect`, `drawText`) on an `sk_canvas`. |
+| **4. Compositing**| UI Thread (Dart) | Arranges display lists into distinct drawing layers (transforms, clips, opacities) and builds the scene. |
+| **5. Rasterization**| Raster Thread (Engine)| The graphics engine (**Impeller** / **Skia**) translates layer display commands into GPU instructions. |
+| **6. GPU** | Hardware | Draws final pixels to the physical display surface at 60/120 FPS. |
+
+### Interview Question: Does every `setState()` trigger all phases?
+**No.** `setState()` marks an `Element` as dirty and schedules a frame. 
+- Flutter tracks dirty flags independently for **Build**, **Layout**, and **Paint**.
+- If a rebuild updates a widget but the calculated layout dimensions remain identical, Flutter skips the **Layout** phase.
+- If properties like layout and paint remain untouched, the frame avoids re-rasterization for that subtree.
+
+---
+
+## 10. Rebuild vs Relayout vs Repaint
+
+These three operations operate at distinct layers of the framework:
+
+| Operation | Target Layer | Triggered When | Cost |
+| :--- | :--- | :--- | :--- |
+| **Rebuild** | Widget & Element Trees | `setState()`, dependency change, or parent re-evaluation. | Inexpensive (allocates lightweight Dart objects). |
+| **Relayout** | RenderObject Tree | Size, padding, alignment, or flex factors change. | Moderate (computes geometry down and up the tree). |
+| **Repaint** | RenderObject & Display Lists | Visual appearance changes (e.g., color, shadow, image). | Moderate to High (redraws canvas commands). |
+
+```dart
+Container(
+  width: 200,
+  height: 100,
+  color: Colors.blue,
+)
+```
+- Changing `color: Colors.red` $\to$ Triggers **Repaint** (geometry unchanged, no Relayout).
+- Changing `width: 300` $\to$ Triggers **Relayout** and **Repaint** (geometry changed).
+- Changing an unrelated parent configuration $\to$ Triggers **Rebuild** (if child properties are identical, Relayout and Repaint are skipped).
+
+### What is `RepaintBoundary`?
+
+A `RepaintBoundary` isolates a subtree onto its own separate display-list layer.
+
+```dart
+Column(
+  children: [
+    const RepaintBoundary(
+      child: ExpensiveComplexChart(), // Isolated paint layer
+    ),
+    const LiveTickerText(), // Frequent repaints do not affect the chart
+  ],
+)
+```
+
+- When widgets outside the boundary repaint, the contents inside the `RepaintBoundary` do not need to be repainted; Flutter simply reuses their existing recorded layer.
+- **Trade-off**: Each `RepaintBoundary` consumes additional GPU memory and compositor overhead.
+- **Best Practice**: Profile with Flutter DevTools first. Only wrap components that are genuinely expensive to paint or animate independently from surrounding UI.
+
+---
+
+## 11. How to Optimize Widget Rebuilds
+
+### 1. Use `const` Constructors
+`const` widgets are evaluated at compile time. Flutter automatically skips rebuilding `const` subtrees during parent rebuilds because their references are identical.
+```dart
+const HeaderWidget(); // Cached instance reused across builds
+```
+
+### 2. Extract Independent Widgets
+Avoid writing monolithic `build()` methods. Break UI into focused, dedicated widgets. Rebuilds triggered within a smaller child widget will not re-evaluate parent or sibling widgets.
+
+### 3. Localize State (Keep State Close to Consumers)
+Avoid placing local interactive state at the top of the tree.
+- If only a checkbox or like-button toggles, keep its state inside that specific widget rather than rebuilding the entire screen.
+
+### 4. Use `ListView.builder` for Collections
+```dart
+ListView.builder(
+  itemCount: items.length,
+  itemBuilder: (context, index) {
+    return ItemTile(item: items[index]); // Inflated lazily on scroll
+  },
+)
+```
+Eager lists (`ListView(children: [...])`) instantiate every item upfront. `ListView.builder` creates and renders elements only when they enter the visible viewport.
+
+### 5. Avoid Expensive Computations Inside `build()`
+`build()` can run 60 to 120 times per second during animations.
+```dart
+// ❌ BAD: Re-sorts every time build runs
+@override
+Widget build(BuildContext context) {
+  final sortedList = expensiveSort(items);
+  return UserList(items: sortedList);
+}
+
+// ✅ GOOD: Pre-compute or cache sorting in state/controller
+```
+
+### 6. Profile with Flutter DevTools
+Use the DevTools suite to monitor:
+- **Widget Rebuild Tracker**: Detects unnecessary rebuild counts.
+- **Performance View (Frame Analysis)**: Tracks UI thread vs Raster thread execution time.
+- **Highlight Repaints**: Visually highlights repainting areas to identify render bottlenecks.
+
+
