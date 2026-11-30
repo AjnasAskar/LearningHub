@@ -42,16 +42,16 @@ Flutter is a cross-platform UI framework that **renders its own UI** directly vi
 
 When you tap a button:
 
-The Embedder receives the touch from the operating system.
-It passes the touch to the Engine.
-The Engine hands it up to the Framework, which figures out which widget was tapped and runs your code.
-Your code changes something on screen, and the Framework describes the new look.
-The Engine draws the new pixels, and the Embedder shows them on the device.
-Key points to remember
-Flutter has 3 layers: Framework, Engine, Embedder.
-The Framework is Dart, and you work here.
-The Engine is C++, and it draws everything itself.
-The Embedder is the platform-specific bridge.
+- The Embedder receives the touch from the operating system.
+- It passes the touch to the Engine.
+- The Engine hands it up to the Framework, which figures out which widget was tapped and runs your code.
+- Your code changes something on screen, and the Framework describes the new look.
+- The Engine draws the new pixels, and the Embedder shows them on the device.
+- Key points to remember
+- Flutter has 3 layers: Framework, Engine, Embedder.
+- The Framework is Dart, and you work here.
+- The Engine is C++, and it draws everything itself.
+- The Embedder is the platform-specific bridge.
 
 ---
 
