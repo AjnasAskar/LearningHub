@@ -265,3 +265,20 @@ Flutter 3.50 formally deprecates the bundled `material.dart` and `cupertino.dart
 - Tools: `dart:ffi` and **FFIgen** for C and Objective-C, **JNIgen** for Java and Kotlin.
 - Benefits: no serialization, sync calls, background isolates, type safety.
 - **Platform Views** embed native UI elements, like maps, inside Flutter.
+
+---
+
+## Use Pigeon to avoid runtime error
+
+Pigeon is Flutter's official platform-channel code generation tool. Instead of using string-based MethodChannel communication, developers define a typed API in Dart and Pigeon generates matching Dart, Kotlin, Java, Swift, and Objective-C code. This provides compile-time safety, eliminates method-name mismatches, reduces manual serialization code, and makes platform integration easier to maintain in large applications.
+
+```dart
+
+import 'package:pigeon/pigeon.dart';
+
+@HostApi()
+abstract class BatteryApi {
+  int getBatteryLevel();
+}
+
+```
